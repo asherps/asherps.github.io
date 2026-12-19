@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network programs</title>
+<meta name="claude:search" content="A browser for the DCP2 two-layer story model rewritten as a short Python program. Search and pick any node to read its program, a one-line summary of what it does, the contexts where it fires and the next tokens it pushes. References inside each program link to the nodes they read, and each node lists the nodes that use it.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171b);--ink:light-dark(#15181c,#e6e8eb);--mut:light-dark(#6b7280,#9aa1ab);--sunk:light-dark(#f3f4f6,#1d2025);--line:light-dark(#d9dce1,#30343b);--acc:light-dark(#6b4fd8,#9b7fe6);--pos:light-dark(#0b7a9e,#4fb3d4);--neg:light-dark(#d9480f,#f0884f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{padding:14px 18px 10px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;line-height:1.1;margin:0 0 4px}
+header p{margin:0;color:var(--mut);font-size:14px}
+header a{color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);height:calc(100vh - 78px)}
+#side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#ctl{padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line)}
+#q{flex:1 1 100%;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#ctl select{font-size:14px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#count{font-size:13px;color:var(--mut);align-self:center}
+#list{overflow-y:auto;flex:1}
+#list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;padding:8px 12px;font:inherit;cursor:pointer}
+#list button:hover,#list button.on{background:var(--sunk)}
+#list b{font-size:12px;color:var(--mut);font-weight:600}
+#list span{display:block}
+#more{margin:10px 12px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--acc);cursor:pointer;font:inherit}
+#det{overflow-y:auto;padding:16px 22px 40px}
+#det h2{font-size:24px;line-height:1.15;margin:0}
+.sum{font-size:18px;margin:6px 0 12px}
+.kv{color:var(--mut);font-size:13px;margin:0 0 12px}
+pre{background:var(--sunk);border-radius:8px;padding:12px 14px;overflow-x:auto;font:13px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;margin:0 0 16px}
+pre a{color:var(--acc);text-decoration:none;border-bottom:1px dotted var(--acc)}
+pre i{color:var(--mut);font-style:normal}
+h3{font-size:14px;margin:16px 0 6px}
+.ctx{font-size:13px;margin:2px 0;font-family:ui-monospace,Menlo,monospace}
+.ctx em{font-style:normal;background:color-mix(in srgb,var(--acc) 20%,transparent);border-radius:3px;padding:0 2px}
+.tok{display:inline-block;font-size:13px;margin:2px 4px 2px 0;padding:1px 6px;border-radius:4px;background:var(--sunk)}
+.up{color:var(--pos)}.dn{color:var(--neg)}
+.used a{display:inline-block;margin:2px 8px 2px 0;color:var(--acc);font-size:13px}
+#status{padding:30px;color:var(--mut)}
+@media(max-width:760px){main{grid-template-columns:1fr;height:auto}#side{border-right:0;max-height:55vh}#det{padding:14px}}
+  .warn { color: #b0413e; }
+  .tok small { opacity: .65; }
+</style>
+</head>
+<body>
+<header>
+<h1>Network programs <a id="back" href="index.html" style="font-size:14px;font-weight:500;margin-left:10px">← WST Scope</a></h1>
+<p id="lede">DCP2 (2 blocks) rewritten as one Python program: <code>network_ctx70k.py</code>, held-out KL 0.656, effective compute 1/14 (CE +0.69). Pick a node; links in a program jump to the node it reads.</p>
+</header>
+<main>
+<section id="side">
+<div id="ctl">
+<input id="q" type="search" placeholder="Search summaries, tokens, ids (e.g. proud, L2n807, head 17)" aria-label="Search">
+<select id="lay" aria-label="Layer"><option value="">Both layers</option><option value="1">Layer 1</option><option value="2">Layer 2</option></select>
+<select id="kind" aria-label="Kind"><option value="">All kinds</option></select>
+<span id="count"></span>
+</div>
+<div id="list"></div>
+</section>
+<section id="det"><div id="status">Loading programs…</div></section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+if (location.search.includes("embed")) $("back").remove();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let R = [], by = {}, used = {}, shown = 200, cur = null;
+const pct = x => x == null ? "" : (x >= 0.1 ? (100 * x).toFixed(0) : (100 * x).toFixed(x >= 0.01 ? 1 : 2)) + "%";
+function row(r) { return `<button data-id="${esc(r.id)}" class="${r.id === cur ? "on" : ""}"><b>${esc(r.title)}</b><span>${esc(r.summary || "")}</span></button>`; }
+function filt() {
+  const q = $("q").value.trim().toLowerCase(), L = $("lay").value, K = $("kind").value;
+  return R.filter(r => (!L || String(r.layer) === L) && (!K || r.kind === K) && (!q || r._s.includes(q)));
+}
+function list() {
+  const f = filt(); $("count").textContent = `${f.length.toLocaleString()} nodes`;
+  $("list").innerHTML = f.slice(0, shown).map(row).join("") + (f.length > shown ? `<button id="more">Show ${Math.min(200, f.length - shown)} more</button>` : "");
+}
+function ctxs(a, cls) { return (a || []).map(([v, s]) => `<div class="ctx"><span class="${cls}">${v > 0 ? "+" : ""}${v}</span> ${esc(s).replace(/\[\[(.*?)\]\]/, "<em>$1</em>")}</div>`).join(""); }
+function show(id) {
+  const r = by[id]; if (!r) return; cur = id;
+  const code = r.lines.map(l => {
+    let c = esc(l.code);
+    if (l.ref && by[l.ref]) c = c.replace(/(L1_neuron_\d+|L1_head_avg_\d+|L2_head_\d+\.out\[\d+\]|# head \d+|head \d+)$/, m => `<a href="#${esc(l.ref)}">${m}</a>`);
+    if (l.ref && by[l.ref] && !/<a /.test(c)) c = `<a href="#${esc(l.ref)}">${c}</a>`;
+    const note = [l.note, l.ref && by[l.ref] ? by[l.ref].summary : null].filter(Boolean).join(": ");
+    return c + (note ? `   <i># ${esc(note)}</i>` : "");
+  }).join("\n");
+  const fires = (r.fires || []).map(([t, a, b, mm, pm]) => `<span class="tok" title="model ${mm} · program ${pm}">${esc(t)} ${a}/${b} <small>${mm}→${pm}</small></span>`).join("");
+  const ag = r.agree ? `<p class="kv${r.agree.rel > 0.5 ? " warn" : ""}">program vs model output where important: ${(100 * r.agree.rel).toFixed(0)}% relative error (${r.agree.n} occurrences)${r.agree.rel > 0.5 ? " · the program does not track the model's neuron well here" : ""}</p>` : "";
+  const jl = r.jlens ? `<h3>J-lens readout (next tokens it pushes)</h3><div>${r.jlens.up.map(t => `<span class="tok up">${esc(t)}</span>`).join("")}</div><div>${r.jlens.down.map(t => `<span class="tok dn">${esc(t)}</span>`).join("")}</div>` : "";
+  const u = (used[id] || []).slice(0, 60).map(x => `<a href="#${esc(x)}">${esc(by[x].title.replace(/^Layer (\d) · /, "L$1 "))}</a>`).join("");
+  $("det").innerHTML = `<h2>${esc(r.title)}</h2><p class="sum">${esc(r.summary || "")}</p>
+    <p class="kv">${r.rate != null ? "important (causal importance > 0) on " + pct(r.rate) + " of tokens" : ""}${r.head_name ? " · " + esc(r.head_name) : ""}</p>
+    ${ag}
+    <pre>${code}</pre>
+    ${fires ? `<h3>Important on (times important / times seen · mean output model→program)</h3><div>${fires}</div>` : ""}
+    ${r.contexts && r.contexts.length ? `<h3>Strongest important contexts (full model)</h3>${ctxs(r.contexts, "up")}` : ""}
+    ${r.contexts_neg && r.contexts_neg.length ? `<h3>Most negative contexts</h3>${ctxs(r.contexts_neg, "dn")}` : ""}
+    ${jl}
+    ${u ? `<h3>Used by ${used[id].length} node${used[id].length > 1 ? "s" : ""}</h3><div class="used">${u}</div>` : ""}`;
+  $("det").scrollTop = 0;
+  document.querySelectorAll("#list button.on").forEach(b => b.classList.remove("on"));
+  document.querySelector(`#list button[data-id="${CSS.escape(id)}"]`)?.classList.add("on");
+}
+function route() { const id = decodeURIComponent(location.hash.slice(1)); if (by[id]) show(id); }
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "more") { shown += 200; list(); return; }
+  location.hash = b.dataset.id;
+});
+for (const id of ["q", "lay", "kind"]) $(id).addEventListener("input", () => { shown = 200; list(); });
+addEventListener("hashchange", route);
+async function load() {
+  const r = await fetch("network_programs.json"); if (!r.ok) throw new Error(r.status + " " + r.statusText);
+  const rd = r.body.getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $("status") && ($("status").textContent = `Loading programs… ${(n / 1e6).toFixed(1)} MB`); }
+  return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+}
+load().then(t => {
+  R = t.trim().startsWith("[") ? JSON.parse(t) : t.trim().split("\n").map(l => JSON.parse(l));
+  for (const r of R) {
+    by[r.id] = r;
+    r._s = [r.id, r.title, r.summary, ...(r.fires || []).map(f => f[0]), ...r.lines.map(l => l.code)].join(" ").toLowerCase();
+  }
+  for (const r of R) for (const l of r.lines) if (l.ref && by[l.ref] && l.ref !== r.id && !r.id.startsWith("L2head")) (used[l.ref] ||= []).includes(r.id) || used[l.ref].push(r.id);
+  const kinds = [...new Set(R.map(r => r.kind))]; $("kind").innerHTML += kinds.map(k => `<option>${esc(k)}</option>`).join("");
+  list();
+  if (by[decodeURIComponent(location.hash.slice(1))]) route();
+  else { const first = R.find(r => r.id.startsWith("L2n") && r.summary); $("det").innerHTML = `<div id="status">${R.length.toLocaleString()} programmed nodes. Pick one on the left.</div>`; if (first) show(first.id); }
+}).catch(e => { $("det").innerHTML = `<div id="status">Could not load network_programs.json: ${esc(e.message)}</div>`; });
+}
+</script>
+</body>
+</html>

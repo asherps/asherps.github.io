@@ -1,0 +1,803 @@
+/* ==========================================================================
+   asher.earth — v2
+   Earthy, literary, professional. Same vibe, finer finish.
+   ========================================================================== */
+
+:root {
+  --paper: #faf8f3;
+  --paper-raised: #fffefb;
+  --ink: #29271f;
+  --ink-soft: #4d4a3e;
+  --muted: #8a8474;
+  --green: #2e5e3f;
+  --green-deep: #1f4630;
+  --brown: #8a5a38;
+  --brown-soft: #a8754d;
+  --line: #e6e1d3;
+  --line-soft: #efebe0;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Newsreader", Georgia, serif;
+
+  --w-content: 42rem;
+  --w-wide: 64rem;
+}
+
+/* Reset --------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--paper);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+::selection {
+  background: rgba(46, 94, 63, 0.18);
+}
+
+/* Leaf canvas ---------------------------------------------------------- */
+
+#leaf-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Everything above the canvas */
+.site-header,
+.site-main,
+.site-footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Header --------------------------------------------------------------- */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(250, 248, 243, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+
+.header-inner {
+  max-width: var(--w-wide);
+  margin: 0 auto;
+  padding: 0.9rem 1.5rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: 0.01em;
+  color: var(--green-deep);
+  text-decoration: none;
+}
+
+.wordmark:hover {
+  color: var(--green);
+}
+
+.site-nav {
+  display: flex;
+  gap: 1.4rem;
+}
+
+.site-nav a {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1.5px solid transparent;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.site-nav a:hover {
+  color: var(--green);
+}
+
+.site-nav a[aria-current="page"] {
+  color: var(--green);
+  border-bottom-color: var(--green);
+}
+
+/* Main layout ---------------------------------------------------------- */
+
+.site-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--w-content);
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem 5rem;
+}
+
+.site-main.wide {
+  max-width: var(--w-wide);
+}
+
+/* Typography ----------------------------------------------------------- */
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 550;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+h1 {
+  font-size: 2.1rem;
+  margin-bottom: 0.75rem;
+}
+
+h2 {
+  font-size: 1.4rem;
+  margin: 2.2rem 0 0.8rem;
+}
+
+h3 {
+  font-size: 1.15rem;
+  margin: 1.8rem 0 0.6rem;
+}
+
+p {
+  margin: 0 0 1.1em;
+}
+
+a {
+  color: var(--green);
+  text-decoration: underline;
+  text-decoration-color: rgba(46, 94, 63, 0.35);
+  text-underline-offset: 3px;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+
+a:hover {
+  color: var(--green-deep);
+  text-decoration-color: currentColor;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 2.5rem 0;
+}
+
+/* Home ----------------------------------------------------------------- */
+
+.home-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 2.5rem;
+}
+
+.home-hero .profile-photo {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(41, 39, 31, 0.1);
+  margin-bottom: 1.75rem;
+}
+
+.home-hero h1 {
+  margin-bottom: 1.5rem;
+}
+
+.home-hero .intro {
+  max-width: 47rem;
+}
+
+.home-hero .intro p {
+  margin-bottom: 0.9em;
+  color: var(--ink-soft);
+}
+
+/* Keep each intro line unbroken on laptop-width and up; wraps on small screens */
+@media (min-width: 900px) {
+  .home-hero .intro p {
+    white-space: nowrap;
+  }
+}
+
+.social {
+  display: flex;
+  justify-content: center;
+  gap: 1.1rem;
+  margin: 1.6rem 0 0.6rem;
+}
+
+.social a {
+  color: var(--brown);
+  font-size: 1.2rem;
+  text-decoration: none;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.social a:hover {
+  color: var(--brown-soft);
+  transform: translateY(-1px);
+}
+
+.home-nav {
+  display: flex;
+  gap: 0.8rem;
+  margin-top: 1.8rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.home-nav a {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--green);
+  text-decoration: none;
+  padding: 0.45rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.home-nav a:hover {
+  color: var(--green-deep);
+  border-color: var(--green);
+  box-shadow: 0 2px 8px rgba(41, 39, 31, 0.06);
+}
+
+/* Page headers ----------------------------------------------------------*/
+
+.page-header {
+  margin-bottom: 2.5rem;
+}
+
+.page-header .subtitle {
+  color: var(--muted);
+  font-style: italic;
+  margin-top: 0.2rem;
+}
+
+/* Blog index ------------------------------------------------------------ */
+
+.blog-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 3.5rem;
+  align-items: start;
+}
+
+.post-list article {
+  padding: 1.4rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.post-list article:first-of-type {
+  padding-top: 0;
+}
+
+.post-list article:last-of-type {
+  border-bottom: none;
+}
+
+.post-list h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.3rem;
+}
+
+.post-list h2 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.post-list h2 a:hover {
+  color: var(--green);
+}
+
+.post-list .blurb {
+  color: var(--muted);
+  margin: 0;
+  font-size: 1rem;
+}
+
+.quick-takes {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.5rem 1.5rem 1rem;
+}
+
+.quick-takes h2 {
+  font-size: 1.15rem;
+  margin: 0 0 1.1rem;
+  color: var(--green-deep);
+}
+
+.take {
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.take:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.take p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.take .date {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 0.25rem;
+}
+
+/* Research ---------------------------------------------------------------*/
+
+.pub-list + .pub-list {
+  margin-top: 2.5rem;
+}
+
+.pub-list h2 {
+  font-size: 1.15rem;
+  color: var(--green-deep);
+  margin: 0 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.pub {
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.pub:last-of-type {
+  border-bottom: none;
+}
+
+.pub p {
+  margin: 0;
+}
+
+.pub-title {
+  font-size: 1.12rem;
+  line-height: 1.35;
+  margin: 0 0 0.35rem;
+}
+
+.pub-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.pub-title a:hover {
+  color: var(--green);
+}
+
+.pub-authors {
+  font-size: 1rem;
+  color: var(--ink-soft);
+}
+
+.pub-authors strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pub-venue {
+  font-size: 0.95rem;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.pub .pub-links {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.pub-links a {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  text-decoration: none;
+  padding: 0.1rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-raised);
+}
+
+.pub-links a:hover {
+  border-color: var(--green);
+}
+
+/* Posts ------------------------------------------------------------------*/
+
+.post .post-meta {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-style: italic;
+  margin: -0.2rem 0 2.2rem;
+}
+
+.post .post-content p {
+  margin: 0 0 1.2em;
+}
+
+.post .post-content h2 {
+  margin-top: 2.4rem;
+}
+
+.post .post-content h3 {
+  margin-top: 1.9rem;
+}
+
+.post .post-content ul,
+.post .post-content ol {
+  margin: 0 0 1.2em;
+  padding-left: 1.4em;
+}
+
+.post .post-content li {
+  margin-bottom: 0.4em;
+}
+
+.post .post-content blockquote {
+  border-left: 3px solid var(--green);
+  padding-left: 1.1rem;
+  color: var(--ink-soft);
+  font-style: italic;
+  margin: 0 0 1.2em;
+}
+
+.post .post-content .figure {
+  margin: 1.8rem 0 0.6rem;
+}
+
+.post .post-content .figure img {
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+
+/* Blend figures into the paper background: white becomes the page color.
+   The opaque background gives the blend a backdrop inside .site-main's
+   stacking context. */
+.post .post-content {
+  background: var(--paper);
+}
+
+.post .post-content img {
+  mix-blend-mode: multiply;
+}
+
+.post .post-content .figure + .figure {
+  margin-top: 0.8rem;
+}
+
+.post .post-content .figure.pair {
+  display: flex;
+  gap: 1rem;
+}
+
+.post .post-content .figure.pair img {
+  width: calc(50% - 0.5rem);
+}
+
+.post .post-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.post .post-content .caption {
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+  margin-bottom: 1.8rem;
+}
+
+.post .post-content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  margin: 0 0 1.4em;
+}
+
+.post .post-content td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.45rem 0.6rem;
+  vertical-align: top;
+}
+
+.post .post-content tr:first-child td {
+  font-family: var(--font-display);
+  border-bottom: 1.5px solid var(--ink-soft);
+}
+
+.back-link {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  margin-bottom: 2rem;
+  text-decoration: none;
+}
+
+/* Updates ----------------------------------------------------------------*/
+
+.update-form {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.update-form .row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.update-form input,
+.update-form textarea {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+}
+
+.update-form input:focus,
+.update-form textarea:focus {
+  outline: none;
+  border-color: var(--green);
+}
+
+.update-form textarea {
+  resize: vertical;
+  width: 100%;
+}
+
+.update-form button {
+  align-self: flex-start;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  color: var(--paper-raised);
+  background: var(--green);
+  border: none;
+  border-radius: 999px;
+  padding: 0.45rem 1.3rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.update-form button:hover {
+  background: var(--green-deep);
+}
+
+#updates-list {
+  list-style: none;
+  padding: 0;
+}
+
+#updates-list > li {
+  margin-bottom: 1.6rem;
+}
+
+#updates-list h3 {
+  font-size: 1rem;
+  color: var(--green-deep);
+  margin: 0 0 0.3rem;
+}
+
+#updates-list ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.3em;
+}
+
+#updates-list ul li {
+  margin-bottom: 0.3em;
+}
+
+/* Footer ------------------------------------------------------------------*/
+
+.site-footer {
+  border-top: 1px solid var(--line);
+  padding: 1.4rem 1.5rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.site-footer a {
+  color: var(--muted);
+}
+
+.site-footer a:hover {
+  color: var(--green);
+}
+
+/* Responsive ---------------------------------------------------------------*/
+
+@media (max-width: 760px) {
+  body {
+    font-size: 1.0625rem;
+  }
+
+  .site-main {
+    padding: 2.5rem 1.25rem 4rem;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+  }
+
+  .blog-columns {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+  }
+
+  .site-nav {
+    gap: 1rem;
+  }
+
+  .header-inner {
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #leaf-canvas {
+    display: none;
+  }
+}
+
+/* Side table of contents for long posts (js/toc.js) ------------------- */
+
+.post .post-content h2,
+.post .post-content h3 {
+  scroll-margin-top: 5rem;
+}
+
+.toc {
+  display: none;
+}
+
+@media (min-width: 1180px) {
+  .toc {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 6.5rem;
+    left: max(1.25rem, calc(50% - var(--w-content) / 2 - 18.5rem));
+    width: 13.5rem;
+    max-height: calc(100vh - 8.5rem);
+    font-family: var(--font-body);
+    font-size: 0.86rem;
+    line-height: 1.3;
+  }
+
+  .toc a {
+    text-decoration: none;
+  }
+
+  .toc-title {
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.02em;
+    font-size: 0.95rem;
+    color: var(--ink-soft);
+    margin-bottom: 0.8rem;
+    padding-left: 0.9rem;
+  }
+
+  .toc-title:hover {
+    color: var(--green);
+  }
+
+  .toc-list {
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .toc-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toc-inner {
+    position: relative;
+    padding-left: 0.9rem;
+  }
+
+  .toc-track,
+  .toc-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+  }
+
+  .toc-track {
+    bottom: 0;
+    background: var(--line);
+  }
+
+  .toc-fill {
+    height: 0;
+    background: var(--green);
+    transition: height 0.12s linear;
+  }
+
+  .toc-inner a {
+    display: block;
+    color: var(--muted);
+    padding: 0.22rem 0;
+    transition: color 0.15s;
+  }
+
+  .toc-inner a.toc-h3 {
+    padding-left: 0.85rem;
+    font-size: 0.8rem;
+  }
+
+  .toc-inner a:hover {
+    color: var(--green);
+  }
+
+  .toc-inner a.active {
+    color: var(--ink);
+  }
+}
+
+@media print {
+  .toc {
+    display: none !important;
+  }
+}

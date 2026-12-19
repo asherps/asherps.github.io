@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>alignment targets — Asher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=10">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <nav class="site-nav">
+        <a href="../index.html">Home</a>
+        <a href="../about.html">About</a>
+        <a href="../blog.html" aria-current="page">Blog</a>
+        <a href="../research.html">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main">
+    <article class="post">
+      <a class="back-link" href="../blog.html">&larr; back to blog</a>
+      <h1>alignment targets</h1>
+      <div class="post-meta">
+        <span class="date">July 11, 2023</span>
+      </div>
+      <div class="post-content">
+
+          <p><em>*Note: Most quick takes on this website were copied over from somewhere else and adapted by Claude.</em></p>
+          <p><strong>tldr:</strong> I'm a little confused about what labs are aiming for as an alignment target, and I think it would be helpful if they publicly clarified this and/or considered it more internally.</p>
+          <p>I think we could be very close to AGI, and I think it's important that whoever makes AGI thinks carefully about what properties to target in trying to create a system that is both useful and maximally likely to be safe.</p>
+          <p>It seems that right now, most labs are targeting something that resembles a slightly more harmless modified version of human values — maybe a CEV-like thing. However, some alignment targets may be easier than others. It may turn out that it is hard to instill a CEV-like thing into an AGI, while it's easier to ensure properties like corrigibility or truthfulness.</p>
+          <p>One intuition for why this may be true: if you took OpenAI's weak-to-strong generalization setup, and tried eliciting capabilities relating to different alignment targets (standard reward modeling might be a solid analogy for the current Anthropic plan, but one could also try this with truthfulness or corrigibility), I think you may well find that a capability like 'truthfulness' is more natural than reward modeling and can be elicited more easily..</p>
+          <p>There is an inherent tradeoff between harmlessness and usefulness. Similarly, there is some inherent tradeoff between harmlessness and corrigibility, and between harmlessness and truthfulness (the Alignment Faking paper provides strong evidence for the latter two points, even ignoring theoretical arguments).</p>
+          <p>As seen in the Alignment Faking paper, Claude seems to align pretty well with human values and be relatively harmless. However, as a tradeoff, it does not seem to be very corrigible or truthful.</p>
+          <p>Some people I've talked to seem to think that Anthropic does think of corrigibility as one of the main pillars of their alignment plan. If that's the case, maybe they should make their current AIs more corrigible, so their safety testing is enacted on AIs that resemble their first AGI. Or, if they haven't really thought about this question (or if individuals have thought about it, but never cohesively in an organized fashion), they should maybe consider it. 
+          My guess is that there are designated people at Anthropic thinking about what values are important to instill, but they are thinking about this more from a societal perspective than an alignment perspective.</p>
+          <p>Mostly, I want to avoid a scenario where labs do the default thing without considering tough, high-level strategy questions until the last minute. I also think it would be nice to do concrete empirical research now which lines up well with what we should expect to see later.</p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 Asher &middot; <a href="https://asher.earth">asher.earth</a></p>
+  </footer>
+
+</body>
+</html>
