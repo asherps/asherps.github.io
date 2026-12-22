@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>diverse preference learning (iclr 2025) — Asher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=10">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <nav class="site-nav">
+        <a href="../index.html">Home</a>
+        <a href="../about.html">About</a>
+        <a href="../blog.html" aria-current="page">Blog</a>
+        <a href="../research.html">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main">
+    <article class="post">
+      <a class="back-link" href="../blog.html">&larr; back to blog</a>
+      <h1>diverse preference learning (iclr 2025)</h1>
+      <div class="post-meta">
+        <span class="date">April 12, 2025</span>
+      </div>
+      <div class="post-content">
+
+          <p>New paper with Stewart Slocum and Dylan Hadfield-Menell is out. We find that alignment algorithms like RLHF and DPO significantly reduce the diversity of LLM outputs during alignment posttraining, and that the KL divergence regularizer causes models to systematically overweight majority opinions and sacrifice diversity. (<a href="https://arxiv.org/abs/2511.08594">paper</a>)</p>
+          <p>We introduce Soft Preference Learning, which decouples entropy and cross-entropy components in the KL penalty to enable finer control over output diversity. Models trained with this approach achieve higher accuracy on difficult repeated sampling tasks and demonstrate greater semantic and lexical diversity. The trained models can also represent a wider range of societal viewpoints and show improved logit calibration.</p>
+          <p>Accepted to ICLR 2025.</p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 Asher &middot; <a href="https://asher.earth">asher.earth</a></p>
+  </footer>
+
+</body>
+</html>

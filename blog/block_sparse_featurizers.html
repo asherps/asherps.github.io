@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>block-sparse featurizers find multidimensional features in LLMs — Asher</title>
+  <meta name="description" content="Scaling block-sparse featurizers to Qwen3-8B: they reveal clean geometric structure, split features far less than SAEs, and explain more variance.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=11">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.querySelector('.post-content'), {delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}], macros: {'\\E': '\\mathbb{E}'}});"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <nav class="site-nav">
+        <a href="../index.html">Home</a>
+        <a href="../about.html">About</a>
+        <a href="../blog.html">Blog</a>
+        <a href="../research.html" aria-current="page">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main">
+    <article class="post">
+      <a class="back-link" href="../research.html">&larr; back to research</a>
+      <h1>Block-Sparse Featurizers Find Multidimensional Features in LLMs</h1>
+      <div class="post-meta">
+        <span class="date">December 21, 2026</span>
+      </div>
+      <div class="post-content">
+
+<p><em>This was a brief detour amidst other research and not as detailed as I would like. Feel free to reach out with questions.</em></p>
+<p><em>Thank you to Thomas Fel, Euan Ong, Josh Batson, Celeste De Schamphelaere, and Jan Bauer for helpful conversations.</em></p>
+<h2 id="introduction">Introduction</h2>
+<p>Earlier this year, <a href="https://arxiv.org/abs/2606.25234" target="_blank" rel="noopener">Fel et al.</a> released this paper introducing Block-Sparse Featurizers (BSFs), multidimensional analogues of SAEs. They showed that BSFs trained with rank-4 subspaces capture feature manifolds in vision models. In this work, we scale BSFs to LLMs, primarily using rank-64 subspaces on layer 24 of <a href="https://huggingface.co/Qwen/Qwen3-8B" target="_blank" rel="noopener">Qwen3-8B</a>.</p>
+<p>We find the following:</p>
+<ol type="1">
+<li>BSFs consistently <strong>reveal interesting geometric structure</strong> in LLMs</li>
+<li>BSFs exhibit <strong>far less feature splitting</strong> than SAEs</li>
+<li>BSF features are quantitatively more interpretable than SAE features</li>
+<li>BSFs explain more activation variance than SAEs</li>
+</ol>
+<p>We also introduce a subspace description length penalty, which leads to fewer merged features and fewer always-on ‘dense’ blocks.</p>
+<p>Overall, I consider BSFs with reasonable choice of subspace rank to be a noticeable improvement over SAEs.</p>
+<h2 id="methods">Methods</h2>
+<p><strong>Block-Sparse Featurizers (BSFs).</strong> BSFs can be thought of as SAEs that use sparsely-activating, multidimensional subspaces rather than one-dimensional features:</p>
+<p>\[ \hat{x} = b + D \cdot \mathrm{BlockTopK}_k\big(E(x - b)\big), \]</p>
+<p>where \(E\) and \(D\) are learned encoder and decoder matrices, \(\mathrm{BlockTopK}\) selects the \(k\) subspaces with highest \(L_2\) norm, and \(b\) is a learnable bias. See Appendix B for details on BSF training.</p>
+<p><strong>Description Length Penalty.</strong> We find that the default BSF formulation leads to many always-active blocks and sometimes merges unrelated features into the same subspace. To mitigate these problems, we modify the BSF formulation to add a description length penalty,</p>
+<p>\[ \mathcal{L}_{\mathrm{DL}} \;=\; \theta \sum_{g=1}^{G} \rho_g \,\log\det\!\Big(I + \tfrac{1}{\theta}\, A_g D_g^{\top} D_g\Big), \]</p>
+<p>where \(D_g\) is block \(g\)’s decoder, \(A_g\) the second moment of its code on tokens where it is active, \(\rho_g\) its firing rate, and \(\theta\) the per-dimension reconstruction error. This penalty is added to the reconstruction loss with coefficient \(\alpha = 1\) by default. See Appendix A for more on this term.</p>
+<h2 id="metrics-reconstruction-and-interpretability">Metrics: Reconstruction and Interpretability</h2>
+<p><strong>BSFs explain more variance than SAEs.</strong> We measure FVE, the fraction of activation variance explained by the featurizer’s reconstruction. Compared to SAEs, BSFs attain higher FVE at a given level of sparsity, but lower FVE at a given number of active dimensions. Choosing reasonable hyperparameters, BSFs reconstruct the activations better. For instance, a rank-64 MDL BSF with \(k = 32\) attains ~89% FVE, compared to ~80% for a \(k = 80\) SAE.</p>
+<p><strong>Quantitatively, BSF features are slightly more interpretable than SAE features.</strong> EleutherAI’s <a href="https://github.com/EleutherAI/delphi" target="_blank" rel="noopener">Delphi</a> framework scores autointerp explanations by an LLM’s ability to guess on which tokens and documents a feature will activate. BSF blocks attain higher Delphi scores than SAE features. Our rank-64 MDL BSF scores 0.82 on detection and 0.84 on fuzz, compared to 0.76 and 0.77 for a \(k = 50\) SAE. This is confounded by firing rates, however. If we look at the average detection and fuzz for active features on a given input, the SAE scores 66% and 70%, while the BSF scores 71% and 71%. This is still somewhat confounded by the fact that BSFs learn some dense blocks, which we exclude from the numerator and denominator because it’s unclear how to measure them (Appendix C).</p>
+<h2 id="geometry-case-studies">Geometry Case Studies</h2>
+<p><strong>BSFs uncover clear geometric structure.</strong> Inspired by <a href="https://arxiv.org/abs/2405.14860" target="_blank" rel="noopener">Engels et al.</a>, we first investigate how Qwen stores the months of the year. Our rank-64 BSF has around 5 month-related blocks, of which we pick one at random. The block encompasses days, months, seasons, holidays, and temperature. The former two concepts are circles, the following two are clusters, and the latter is a continuous axis.</p>
+<p class="figure"><img src="../images/bsf/image10.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Figure 1: The geometry of Qwen3-8B’s ‘calendar’ subspace. 14 PCA axes are needed to explain 80% of the subspace’s output variance.</em></p>
+<p>Moreover, concept geometries project onto each other in interpretable ways. Each season and holiday projects onto the correct spot on the months circle, cold temperatures project onto winter months, etc. The days of a month continuously slide from one month to the next. Combined, our identified structure explains around half of the block’s variance.</p>
+<p>(Note that this is not an example of <a href="https://www.lesswrong.com/posts/W9hyNv8EukB4WLniX/almost-orthogonal-directions-can-look-circular-in-pca-plots" target="_blank" rel="noopener">this phenomenon</a>, since ~75% of each month centroid's deviation from the average lies on the circle).</p>
+<p>Another example is Qwen’s <em>measurement subspace,</em> which represents unit magnitudes on a log scale (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2610411/" target="_blank" rel="noopener">like humans do!</a>) and has a direction contrasting imperial and metric units.</p>
+<p class="figure"><img src="../images/bsf/image20.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Figure 2: Example axes from Qwen’s ‘measurement’ subspace. One represents magnitudes on a log scale, while another represents imperial and metric units at opposite ends. 10 PCA axes are needed to explain 80% of the subspace’s output variance.</em></p>
+<h2 id="feature-splitting">Feature Splitting</h2>
+<p><strong>BSFs greatly reduce feature splitting.</strong> Because a single sparsely-activating concept usually requires multiple dimensions to represent, SAEs are forced to split individual concepts across many features. By contrast, BSFs can pack a concept’s full representation into a single block. BSFs trained with higher subspace ranks typically learn fewer redundant features and split features less.</p>
+<p>We ask Opus 5.5 to pick 20 atomic concepts, each corresponding to a single word, and measure how many features activate on at least 5% of that word’s occurrences. To exclude features that aren’t specific to this concept, we only count features that activate at least 10x more often on this word than on a random token.</p>
+<p class="figure narrow"><img src="../images/bsf/feature_splitting.png" alt="Bar chart of the number of BSF blocks and SAE latents active on at least 5% of each of 20 words' occurrences. The SAE uses more features for every word." loading="lazy"></p>
+<p class="caption"><em>Figure 3. For 20 atomic concepts picked by Opus 5.5, BSFs use far fewer features to represent each concept. Our \(k = 50\) SAE uses a median of 75 features, while our \(k = 32\) MDL BSF uses 16.</em></p>
+<h2 id="case-studies-subspace-semantics">Case Studies: Subspace Semantics</h2>
+<p><strong>Subspaces often capture nuanced semantics not obvious from activating examples alone.</strong> To better understand these blocks, I trained a tool called a Subspace NLA (a modified version of Anthropic’s <a href="https://transformer-circuits.pub/2026/nla/" target="_blank" rel="noopener">Natural Language Autoencoders</a>) to describe individual subspaces. SNLAs often verbalize details that activating examples miss.</p>
+<p>For instance, this block appeared fully uninterpretable, but the SNLA tells us it’s representing foreign-translated text!</p>
+<p class="figure"><img src="../images/bsf/translated_english.png" alt="Three text examples where a BSF block reads as uninterpretable from activating examples, with subspace NLA readings naming the text as translated from Russian, French and Spanish, Claude independently judging the same, and a bar chart of how often Claude names each language." loading="lazy"></p>
+<p>Often, activating examples tell us a block’s general topic, while SNLAs tell us what content is stored within it. For instance, one block activates on relational words and is labelled <em>addressee and recipient marking</em>. Based on SNLA readings, the subspace stores 1) the identity of the relational word, 2) the fact that the phrase should be completed with a recipient, 3) some basic information about this recipient, and 4) the general category of the relation—e.g. speech attribution or the transfer of something.</p>
+<p class="figure"><img src="../images/bsf/image4.png" alt="" loading="lazy"></p>
+<h2 id="conclusion">Conclusion</h2>
+<p>Compared to SAEs, BSFs better represent the model’s underlying geometry, split features less, capture more detailed semantic content, and better reconstruct the model’s activations. While BSFs learn some merged features and dense blocks, we are able to somewhat reduce these problems with a description length penalty.</p>
+<p>Holistically, BSFs seem like a more useful tool than SAEs. I’m excited about work applying BSFs to language models to better understand activation-space structure.</p>
+<p>Despite this, I believe the most important ideas in interpretability will come from <a href="https://transformer-circuits.pub/2026/nla/" target="_blank" rel="noopener">meta</a><a href="https://transformer-circuits.pub/2026/workspace/index.html#app-oracle-lens" target="_blank" rel="noopener">models</a>, <a href="mechanistic_faithfulness.html">better metrics</a>, and automation as models get smarter. While BSFs may be a useful tool, I do not feel that they’re on the critical path.</p>
+<h2 id="appendix-a-description-length-penalty-analysis-and-proof">Appendix A: Description Length Penalty Analysis and Proof</h2>
+<p>By default, BSFs learn many dense blocks that activate on every input. Blocks also sometimes contain multiple unrelated features. The MDL penalty somewhat reduces both of these problems. From a theoretical perspective, a standard BSF can use additional dimensions at no cost, so it absorbs any structure that lowers reconstruction error, while an MDL BSF keeps only directions that explain enough variance to outweigh their cost.</p>
+<p class="figure"><img src="../images/bsf/image17.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Left: On a given input, a regular rank-64 BSF uses around as many always-on dimensions as sparse dimensions. By contrast, only 25% of the MDL BSF’s dimensions are dense. Right: Examples of regular BSF blocks that merge unrelated features.</em></p>
+<p>We also provide a proof in <a href="#appendix-e-proof-that-the-description-length-penalty-is-a-two-part-code">Appendix E</a> that the MDL BSF objective is indeed optimizing a two-part code for the activation and discuss some implications of the objective.</p>
+<h2 id="appendix-b-details-on-bsf-training">Appendix B: Details on BSF Training</h2>
+<p><strong>Hyperparameters.</strong> Our main BSF has 4,096 rank-64 blocks, with \(k = 32\) selected per token. We train on approximately 100 million <a href="https://huggingface.co/datasets/m-a-p/FineFineWeb" target="_blank" rel="noopener">FineFineWeb</a> tokens, using activations from layer 24 of Qwen3-8B. We train for 50,000 steps with batch size 2048 and learning rate \(5 \times 10^{-5}\).</p>
+<p><strong>Dead block selection bias.</strong> BSF training leads to many dead blocks by default. To reduce dead blocks, we add an adaptive per-block selection bias to the \(L_2\) norms used for top-k selection. Let \(z_i(x)\) be block \(i\)’s encoder output, \(\tau_i\) its selection bias, and \(p_i\) the exponentially weighted average of its firing rate across batches. We select the \(k\) blocks with the largest scores</p>
+<p>\[ s_i(x)=\|z_i(x)\|_2+\tau_i. \]</p>
+<p>This bias affects selection only; the decoder uses each block’s original norm.</p>
+<p>Let \(q\) denote an EMA of the top-k selection threshold. We update</p>
+<p>\[ \tau_i\leftarrow \operatorname{clip}_{[-q,q]} \begin{cases} \tau_i+\eta q,&amp;p_i&lt;p_{\min},\\ (1-\lambda)\tau_i,&amp;\text{otherwise}, \end{cases} \]</p>
+<p>with \(\eta = 0.002\), \(\lambda = 0.001\), and \(p_{\min} = 10^{-4}\). A dead block’s selection bonus accumulates until its firing rate exceeds a threshold, in this case \(10^{-4}\), at which point the bias decays exponentially with each step.</p>
+<p><strong>Dead block reinitialization.</strong> Every 1000 steps, we also reinitialize blocks that have not activated for 400 steps toward high-error residuals. Define \(r_j = x_j - \hat{x}_j\) for batch example \(j\). For each block, we randomly sample an example with probability proportional to \(\|r_j\|_2^2\). We initialize the block’s first decoder column and encoder row along the normalized residual direction, with the encoder magnitude adjusted to surpass the selection threshold on that example. We initialize remaining decoder columns and encoder rows to Gaussian noise with standard deviations \(10^{-3}\) and \(10^{-2}\), respectively. We normalize the decoder’s Frobenius norm, zero its bias, and reset its Adam moments.</p>
+<h2 id="appendix-c-dense-blocks-firing-rates-and-dimensionalities">Appendix C: Dense Blocks, Firing Rates, and Dimensionalities</h2>
+<p><strong>Dense blocks</strong>. By default, a BSF’s dense blocks (firing rate &gt;~40%) explain approximately as much variance as its sparse blocks. It’s unclear to what degree this is a feature of model activations as opposed to an artifact of the training objective, but regardless, it seems to hurt interpretability. Including a description length penalty somewhat reduces this problem:</p>
+<p class="figure"><img src="../images/bsf/image12.png" alt="" loading="lazy"></p>
+<p class="caption"><em>FVE contribution of dense vs sparse blocks in an MDL BSF, as the threshold for ‘dense’ moves from 40% firing rate to 1%. Blocks with firing rate &lt;20% contribute over twice as much FVE as blocks with firing rate &gt;20%.</em></p>
+<p>The MDL BSF’s dense blocks also capture far less variance than matched PCA directions. Dense blocks (firing on at least 40% of tokens) explain only around 29% of activation variance, where principal components of matched dimensionality capture 62%. The BSF is thus not simply packing the highest-variance directions into always-on blocks.</p>
+<p><strong>Dimensionality</strong>. Most blocks do not use all available dimensions in practice. In our rank-64 MDL BSF, the median number of directions needed to explain 85% of block variance is 11 (compared to 37 in a regular BSF), and the median intrinsic dimension is around 5 to 15 (depending on the method used to estimate it).</p>
+<p class="figure pair"><img src="../images/bsf/image15.png" alt="" loading="lazy"><img src="../images/bsf/image18.png" alt="" loading="lazy"></p>
+<p><strong>Firing rates</strong>. Here is the firing rate distribution across blocks in our rank-64 MDL BSF:</p>
+<p class="figure"><img src="../images/bsf/image19.png" alt="" loading="lazy"></p>
+<h2 id="appendix-d-bsf-subspace-autointerp">Appendix D: BSF Subspace Autointerp</h2>
+<p>We find the best simple method for interpreting blocks to be Mixture of Factor Analyzers (MFA). Note that before clustering with MFA, it’s important to whiten by the Gram of the decoder matrix to make the clustering invariant to the BSF’s choice of basis.</p>
+<p>Overall, we find the following procedure to be most efficient for uncovering structure in BSF blocks:</p>
+<ol type="1">
+<li>Look at the autointerp label and various activating examples</li>
+<li>Guess at the most important variables</li>
+<li>Pass through simple examples involving these variables. For each one, try to identify an axis or common shape that fits it well</li>
+<li>If this doesn’t work, try MFA, k-means, and PCA</li>
+<li>Once you’ve identified structure that explains a variable well, take it to be fixed, and recurse on the remaining structure</li>
+</ol>
+<p>For instance, in the case of the calendar subspace, we first noticed that the block activates on days, months, seasons, temperatures, and holidays. We then found the months and days circles by running PCA on the projections of month and day tokens onto the block.</p>
+<p>Agents can do most of this; it may be possible to get similar explanations of all blocks autonomously.</p>
+<h2 id="appendix-e-proof-that-the-description-length-penalty-is-a-two-part-code">Appendix E: Proof That the Description Length Penalty Is a Two-Part Code</h2>
+<p><strong>Abstract.</strong> We show that the training objective of a block-sparse featurizer (BSF) with the spectral rank penalty, MSE plus \(\alpha\,\theta\sum_g \rho_g \log\det(I + A_g S_g/\theta)\), is, at \(\alpha = 1\) and up to a positive factor and additive constant, the expected length of a two-part code for an activation. The first term corresponds to the bits needed to send the residual, while the second term corresponds to the bits needed to send each block's output at noise variance \(\theta\) per coordinate. The code is exact for Gaussian block outputs and functions as an upper bound in general.</p>
+
+<h3 id="proof-setup">1. Setup and Notation</h3>
+<p>An activation \(x \in \mathbb{R}^d\) is reconstructed as</p>
+\[ \hat x = b + \sum_{g \in \mathcal{S}(x)} D_g z_g(x), \]
+<p>where the dictionary has \(G\) blocks, \(D_g \in \mathbb{R}^{d \times m}\) is block \(g\)'s decoder (\(m = 64\) columns), \(z_g(x) \in \mathbb{R}^m\) is its code, and \(\mathcal{S}(x)\) is the set of \(k\) blocks selected for \(x\). For each block define</p>
+<ul>
+  <li>\(\rho_g = \Pr[g \in \mathcal{S}(x)]\), the firing rate;</li>
+  <li>\(A_g = \E[z_g z_g^\top \mid g \in \mathcal{S}(x)] \in \mathbb{R}^{m\times m}\), the second moment of the code on active tokens;</li>
+  <li>\(S_g = D_g^\top D_g \in \mathbb{R}^{m\times m}\), the decoder Gram;</li>
+  <li>\(\theta > 0\), a per-coordinate noise variance (fixed in <a href="#proof-theta">Section 4</a> to the per-coordinate MSE).</li>
+</ul>
+<p>The training objective is</p>
+\[ \mathcal{L}_\alpha = \E\,\|x - \hat x\|^2 \;+\; \alpha\,\theta \sum_{g=1}^{G} \rho_g \,\log\det\!\Big(I_m + \tfrac{1}{\theta} A_g S_g\Big). \tag{1} \]
+
+<h3 id="proof-two-part-code">2. The Two-Part Code</h3>
+<p>Sending \(x\) to a receiver requires specifying:</p>
+<ol>
+  <li><strong>which blocks fired</strong>, \(\mathcal{S}(x)\);</li>
+  <li><strong>each fired block's output</strong> \(y_g = D_g z_g\), at per-coordinate noise variance \(\theta\);</li>
+  <li><strong>the residual</strong> \(r = x - \hat x\), under a Gaussian model with per-coordinate variance \(\theta\).</li>
+</ol>
+<p>The expected code length per token is the sum of the three parts. We ignore the cost of sending the dictionary itself, since it is fixed for a given architecture and negligible when amortised over a large corpus of tokens.</p>
+
+<p><strong>The residual.</strong> Under \(r \sim \mathcal{N}(0, \theta I_d)\) the code length is \(-\log p(r) = \frac{1}{2\theta}\|r\|^2 + \frac{d}{2}\log(2\pi\theta)\), so</p>
+\[ \E[L_{\text{resid}}] = \frac{1}{2\theta}\,\E\|x - \hat x\|^2 + \frac{d}{2}\log(2\pi\theta). \tag{2} \]
+
+<p><strong>The block outputs.</strong></p>
+<p><strong>Lemma 1</strong> (Rate of a Gaussian vector at noise variance \(\theta\))<strong>.</strong> <em>If \(y \sim \mathcal{N}(0, C)\) in \(\mathbb{R}^d\) and the receiver observes it through additive noise \(n \sim \mathcal{N}(0, \theta I_d)\), the mutual information is</em></p>
+\[ I(y;\, y + n) = \tfrac12 \log\det\!\big(I_d + C/\theta\big) = \tfrac12 \sum_i \log\!\big(1 + \lambda_i/\theta\big), \]
+<p><em>where \(\lambda_i\) are the eigenvalues of \(C\). Among all distributions with covariance \(C\), the Gaussian maximizes this information.</em></p>
+<p><em>Proof sketch.</em> \(I(y; y+n) = h(y+n) - h(n) = \tfrac12\log\det(2\pi e (C+\theta I)) - \tfrac12\log\det(2\pi e\,\theta I)\). Rotating to the eigenbasis of \(C\) gives the rightmost expression. Since Gaussians maximize entropy at fixed covariance, \(h(y+n)\) cannot be larger than this value. \(\square\)</p>
+<p>Each coordinate with \(\lambda_i \gg \theta\) costs about \(\tfrac12\log(\lambda_i/\theta)\), and a coordinate with \(\lambda_i \ll \theta\) costs about \(\lambda_i/(2\theta)\) (which is extremely small in practice).</p>
+
+<p><strong>Lemma 2</strong> (The block spectrum)<strong>.</strong> <em>\(y_g = D_g z_g\) has second moment \(C_g = D_g A_g D_g^\top\), and thus</em></p>
+\[ \log\det\!\big(I_d + C_g/\theta\big) = \log\det\!\big(I_m + A_g S_g/\theta\big). \]
+<p><em>Proof.</em> By Sylvester's determinant identity, \(\det(I_d + UV) = \det(I_m + VU)\), with \(U = D_g A_g/\theta\) and \(V = D_g^\top\). \(\square\)</p>
+<p>So, the nonzero eigenvalues of \(A_g S_g\) are the energies of block \(g\)'s output along its principal axes.</p>
+<p>Block \(g\)'s output is sent on only a fraction \(\rho_g\) of tokens. By Lemmas 1 and 2, assuming the block's output is Gaussian,</p>
+\[ \E[L_{\text{blocks}}] = \sum_g \rho_g \cdot \tfrac12 \log\det\!\Big(I_m + \tfrac1\theta A_g S_g\Big). \tag{3} \]
+<p>By Lemma 1, (3) is an upper bound on the rate of the true code distribution, with equality if the block outputs are Gaussian.</p>
+
+<p><strong>Which blocks fired.</strong> This term is at most \(\log\binom{G}{k}\) per token. While this term could in theory be optimized over frequencies \(\rho_g\), its constant upper bound is small enough that we choose to ignore it.</p>
+
+<h3 id="proof-objective">3. The Objective Is the Code Length</h3>
+<p><strong>Proposition 1.</strong> <em>With \(\alpha = 1\),</em></p>
+\[ 2\theta\,\Big(\E[L_{\text{resid}}] + \E[L_{\text{blocks}}]\Big) = \mathcal{L}_1 + d\,\theta\log(2\pi\theta). \]
+<p><em>So, for fixed \(\theta\), minimising \(\mathcal{L}_1\) minimizes the expected two-part description length of an activation.</em></p>
+<p><em>Proof.</em> Add (2) and (3) and multiply by \(2\theta\). \(\square\)</p>
+
+<h3 id="proof-theta">4. Choosing \(\theta\)</h3>
+<p>The residual code (2) has a free parameter. Minimizing over \(\theta\),</p>
+\[ \frac{\partial}{\partial\theta}\Big[\frac{\E\|r\|^2}{2\theta} + \frac d2 \log\theta\Big] = 0 \quad\Longrightarrow\quad \theta^\star = \frac{\E\|x - \hat x\|^2}{d}. \]
+<p>So, we set \(\theta\) equal to the MSE per coordinate, estimated from an EMA of the residual.</p>
+
+<h3 id="proof-alpha">5. What \(\alpha\) Means</h3>
+<p><strong>Corollary 1</strong> (When a dimension is worth keeping)<strong>.</strong> <em>Consider one principal direction of one block carrying energy \(\lambda\) on the tokens where the block fires. Dropping it raises the squared error by \(\lambda\) (per firing token) and lowers the penalty by \(\alpha\theta\log(1 + \lambda/\theta)\). With \(u = \lambda/\theta\), the dimension is worth keeping iff</em></p>
+\[ u > \alpha \log(1 + u). \]
+<p><em>Since \(\log(1+u) &lt; u\) for all \(u > 0\), every dimension is worth keeping when \(\alpha \le 1\), and the description length is indifferent only in the limit \(u \to 0\). For \(\alpha > 1\) there is a positive threshold \(u^\star(\alpha)\) below which dimensions are pruned.</em></p>
+<p>So \(\alpha\) is a dimensionless constant that determines how many noise floors of energy a dimension must carry to be worth keeping, where \(\alpha = 1\) is the boundary at which keeping a dimension is free.</p>
+
+<h3 id="proof-properties">6. Properties of This Loss</h3>
+<p><strong>Proposition 2</strong> (Gauge invariance)<strong>.</strong> <em>The penalty is unchanged under any invertible reparametrisation of a block, \(D_g \mapsto D_g M^{-1}\), \(z_g \mapsto M z_g\), which leaves \(\hat x\) unchanged.</em></p>
+<p><em>Proof.</em> \(A_g \mapsto M A_g M^\top\) and \(S_g \mapsto M^{-\top} S_g M^{-1}\), so \(A_g S_g \mapsto M A_g S_g M^{-1}\), a similarity transform with the same eigenvalues. \(\square\)</p>
+
+<p><strong>Proposition 3</strong> (Concavity in energy)<strong>.</strong> <em>For a fixed total energy \(E\) split over \(r\) orthogonal directions, \(\sum_{i=1}^r \log(1 + \lambda_i/\theta)\) is minimised by putting all of it in one direction.</em></p>
+<p><em>Proof.</em> \(\lambda \mapsto \log(1 + \lambda/\theta)\) is concave with value \(0\) at \(0\) and thus subadditive: \(\log(1 + (a+b)/\theta) \le \log(1 + a/\theta) + \log(1 + b/\theta)\). \(\square\)</p>
+<p>So, unlike an energy-proportional charge (eg, nuclear norm or matryoshka loss), this loss makes low-energy directions relatively expensive, and a direction ten times larger costs only \(\theta\log 10\) more.</p>
+<p>(Matryoshka is roughly linear in energy because \(\E\|x - \hat x_{\le m}\|^2 = \E\|x - \hat x\|^2 + \sum_{i>m}\lambda_i\), so the matryoshka loss is \(\sum_{m\in M}\E\|x - \hat x_{\le m}\|^2 = |M|\,\E\|x-\hat x\|^2 + \sum_i c_i\lambda_i\) with \(c_i = |\{m \in M : m &lt; i\}|\). Each direction is charged a constant \(c_i\) per unit energy).</p>
+
+<h3 id="proof-caveats">7. Caveats</h3>
+<ul>
+  <li><strong>Block outputs are not necessarily Gaussian.</strong> If the outputs are not Gaussian, training minimizes an upper bound rather than the true description length.</li>
+  <li><strong>We ignore selection bits.</strong> A selection code optimized over frequencies (\(\approx\sum_g H_b(\rho_g)\)) is not included in the objective.</li>
+  <li><strong>We estimate some parameters and do not optimize firing rates.</strong> \(A_g\) is estimated per batch with an exponential moving average for the value inside the log and the current batch for the gradient, and \(\rho_g\) and \(\theta\) are treated as constants in the gradient.</li>
+  <li><strong>Model cost.</strong> The bits to send the dictionary itself are a fixed cost for a fixed architecture and are amortised over the corpus, so we do not include them in the objective.</li>
+</ul>
+
+<p><em>PDF version: <a href="../files/mdl_penalty_proof.pdf">mdl_penalty_proof.pdf</a></em></p>
+
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 Asher &middot; <a href="https://asher.earth">asher.earth</a></p>
+  </footer>
+
+  <script src="../js/toc.js?v=2" defer></script>
+</body>
+</html>

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>adversarial ablation as a more robust metric for mechanistic interpretability — Asher</title>
+  <meta name="description" content="Standard circuit-finding algorithms find unfaithful circuits; adversarial ablation fixes this, and Decomposed Circuit Pretraining makes faithful circuits 5-50x smaller.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=10">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.querySelector('.post-content'), {delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}]});"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <nav class="site-nav">
+        <a href="../index.html">Home</a>
+        <a href="../about.html">About</a>
+        <a href="../blog.html">Blog</a>
+        <a href="../research.html" aria-current="page">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main">
+    <article class="post">
+      <a class="back-link" href="../research.html">&larr; back to research</a>
+      <h1>Adversarial Ablation as a More Robust Metric for Mechanistic Interpretability</h1>
+      <div class="post-meta">
+        <span class="date">December 16, 2026</span>
+      </div>
+      <div class="post-content">
+
+<h2 id="acknowledgments">Acknowledgments</h2>
+<p><em>Thank you in particular to Lee Sharkey for advising this project. Lee was essential to guiding the research process and providing feedback on results. The method in this post is heavily inspired by the <a href="https://arxiv.org/abs/2506.20790" target="_blank" rel="noopener">Stochastic</a> and <a href="https://arxiv.org/abs/2610.20748" target="_blank" rel="noopener">Adversarial</a> Parameter Decomposition papers, as well as the <a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">Weight-Sparse Transformers</a> paper. My discussion of adversarial ablation is heavily inspired by the prior work of Lucius Bushnaq. I would also like to thank Achyuta Rajaram, Antoine Vigouroux, Bart Bussman, Daria Ivanova, Jack Peck, Jacob Drori, Jeff Wu, Leo Gao, Lucius Bushnaq, Nathan Hu, and Yudhister Kumar for helpful feedback and discussions.</em></p>
+<h2 id="tldr">TL;DR</h2>
+<p>Our contributions are as follows:</p>
+<ol type="1">
+<li>We show that by default, circuits found with standard pruning algorithms are not faithful to the computation of the underlying model. For instance, circuits often learn shortcut explanations that do not generalize like the original model out-of-distribution.</li>
+<li>We find that pruning with adversarial ablation fixes this problem. Adversarially robust circuits are much larger but pass a variety of faithfulness checks that other circuits fail.</li>
+<li>We introduce Decomposed Circuit Pretraining (DCP), which incorporates adversarial ablation into the training loop of a <a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">weight-sparse transformer</a> (WST). In this model, adversarial ablation finds circuits that are ~5-50x smaller without compromising faithfulness.</li>
+</ol>
+<p class="figure"><img src="../images/faithfulness/image18.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Circuits found with adversarial ablation are more faithful to the underlying model and generalize OOD in similar ways. With adversarial ablation incorporated into the training loop (DCP), we find circuits that are ~5-50x smaller and still much more faithful than standard circuits.</em></p>
+<h2 id="mechanistic-faithfulness">1. Mechanistic Faithfulness</h2>
+<h3 id="setup">Setup</h3>
+<p>Task-specific pruning algorithms optimize over a large causal graph, in which the model’s actual mechanism is only one possible way to compute the correct output. A circuit is <em>faithful</em> if it reflects the computation of the underlying model, rather than only matching its outputs. <a href="https://www.lesswrong.com/posts/sHpZZnRDLg7ccX9aF/weight-sparse-circuits-may-be-interpretable-yet-unfaithful" target="_blank" rel="noopener">Drori</a> gives a simple example. Pruning shrinks the residual stream's norm, so the final RMSNorm scales up whatever remains. A pruned circuit can write the correct output token into the residual stream with a tiny magnitude, right before the final layer norm, achieving low loss without performing any of the original model’s computation.</p>
+<p>In this work, we first show that standard pruning algorithms often find unfaithful circuits. We focus primarily on the pruning algorithm from <a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">Gao et al.</a>, wherein a binary mask is optimized using a sigmoid surrogate gradient on the backward pass. Masks are applied to ‘nodes’: neurons, residual stream channels, and attention channels. We apply this algorithm with both mean ablation and zero ablation. <a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">Gao et al.</a> prunes with cross-entropy loss; we additionally prune with KL divergence to the full model. We also evaluate pruning with a frozen RMSNorm scale, which <a href="https://www.lesswrong.com/posts/sHpZZnRDLg7ccX9aF/weight-sparse-circuits-may-be-interpretable-yet-unfaithful" target="_blank" rel="noopener">Drori</a> suggests may help resolve faithfulness issues.</p>
+<p>In Appendix D, we also evaluate other algorithms, such as <a href="https://www.neelnanda.io/mechanistic-interpretability/attribution-patching" target="_blank" rel="noopener">Attribution Patching</a>, <a href="https://arxiv.org/abs/2304.14997" target="_blank" rel="noopener">ACDC</a>, and pruning while freezing the RMSnorm scale. While ACDC and frozen RMSnorm are not more faithful, attribution patching finds larger circuits that seem more faithful on our evaluations.</p>
+<p>We train two-layer weight-sparse transformers on the <a href="https://huggingface.co/datasets/SimpleStories/SimpleStories" target="_blank" rel="noopener">SimpleStories</a> dataset. We focus primarily on five tasks, some of which are adapted from <a href="https://www.lesswrong.com/posts/sHpZZnRDLg7ccX9aF/weight-sparse-circuits-may-be-interpretable-yet-unfaithful" target="_blank" rel="noopener">Drori’s work</a>:</p>
+<ul>
+<li><strong>Pronouns</strong>: Leo was tired, so <strong>he</strong>…</li>
+<li><strong><a href="https://arxiv.org/abs/2211.00593" target="_blank" rel="noopener">IOI</a></strong>: When Leo looked lost, Mia reminded <strong>him…</strong></li>
+<li><strong>Commas</strong>: Leo had a ball, a stick, <strong>and…</strong></li>
+<li><strong>Noun Recall</strong>: Leo found a butterfly. The <strong>butterfly</strong>…</li>
+<li><strong>Distractor Pronouns</strong>: As Rita entered the room, Leo closed <strong>his</strong>…</li>
+</ul>
+<p>We only include the most important faithfulness evaluations in the main text; the rest we defer to Appendix B.</p>
+<h3 id="ood-generalization">OOD Generalization</h3>
+<p>If a circuit computes its output in the same way as the original model, it should also generalize similarly out-of-distribution. To test this, we fit circuits to a narrow distribution that allows for a <em>shortcut</em>, and we evaluate them on a broader distribution. This experiment, along with the next one, builds off of Drori’s prior work <a href="https://www.lesswrong.com/posts/sHpZZnRDLg7ccX9aF/weight-sparse-circuits-may-be-interpretable-yet-unfaithful" target="_blank" rel="noopener">here</a>.</p>
+<p>For this evaluation, we consider only two tasks and learn circuits using modified trainsets for each.</p>
+<ul>
+<li><strong>Distractor Pronouns:</strong> we learn circuits using examples where the subject and distractor have the same gender. We then evaluate on examples where they have different genders. An unfaithful circuit might output the gender of the distractor and fail to generalize OOD.</li>
+<li><strong>IOI:</strong> we learn circuits using examples where the two names have opposite gender, and we evaluate on same-gender examples. The original model successfully tracks the first name; an unfaithful circuit might instead invert the pronoun corresponding to the second name.</li>
+</ul>
+<p class="figure"><img src="../images/faithfulness/image14.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Standard circuits learned on a narrow distribution fail to generalize in the same way as the original model. Random seeds also affect generalization substantially.</em></p>
+<p>Not only do standard circuits fail to generalize OOD, they fail in the way predicted by the ‘unfaithful shortcut’ explanation.</p>
+<p class="figure"><img src="../images/faithfulness/image24.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Circuits that fail to generalize OOD typically output the ‘shortcut’ pronoun as opposed to other miscellaneous tokens.</em></p>
+<p>(A priori, it could have been that circuits fail to generalize for other reasons. For instance, maybe circuits are frequently not robust to distributional shifts, because they can discard a few excess nodes when allowed to overfit to a narrow distribution. This could lead to poor generalization even if the circuit hadn’t learned an unfaithful shortcut).</p>
+<h3 id="finding-circuits-for-fake-tasks">Finding Circuits for Fake Tasks</h3>
+<p>A faithful circuit-finding algorithm should have a hard time finding accurate circuits for behaviors the original model doesn't exhibit. Otherwise, we have no reason to expect faithful mechanisms to be privileged over unfaithful ones.</p>
+<p>For each task, we construct a ‘fake’ version, in which we optimize circuits to predict an unlikely token.</p>
+<ul>
+<li>IOI: "when mia seemed afraid, samuel beckoned <strong>him</strong>"</li>
+<li>Distractor pronouns: "when lily went to the park, mia rubbed <strong>his</strong>"</li>
+<li>Pronouns: "when lily explored the cave, <strong>he</strong>"</li>
+<li>Commas: "alex collected a bag, a stick, <strong>or</strong>"</li>
+<li>Noun recall: "samuel brought a bird. the <strong>brought</strong>"</li>
+</ul>
+<p>(Where <em>brought</em> is the aforementioned verb and does not make sense in this context).</p>
+<p class="figure"><img src="../images/faithfulness/image21.png" alt="" loading="lazy"></p>
+<p>Standard pruning algorithms find small, accurate circuits for ‘fake’ tasks, implying that they are capable of finding unfaithful circuits in general. ‘Fake’ circuits are larger than their ‘real’ counterparts, however, suggesting that the model’s real circuits are at least somewhat privileged.</p>
+<h3 id="circuit-necessity">Circuit Necessity</h3>
+<p>Ablating a faithful circuit should render the model unable to do the task.</p>
+<p class="figure"><img src="../images/faithfulness/image4.png" alt="" loading="lazy"></p>
+<p class="caption"><em>As we ablate circuit nodes, model accuracy degrades rapidly. The model still performs above random chance with standard circuits ablated, though.</em></p>
+<p>Note that this evaluation assumes that models have only one circuit for each task, when it is possible they have multiple. Insofar as an algorithm does not discover all relevant circuits, though, this is a limitation in its own right.</p>
+<h2 id="adversarial-ablation">2. Adversarial Ablation</h2>
+<p>We next evaluate <em>adversarial ablation,</em> wherein unused nodes are optimized to maximize loss, and show that it leads to more faithful circuits. Each node’s preactivation is scaled by \(m + (1 - m)\,\text{adv}\), where \(m \in [0, 1]\) is a continuous-valued mask, and \(\text{adv} \in [0, 1]\) is chosen on each batch to maximize the data loss. Adversarial masks are optimized with the same data loss (cross-entropy or KL) as the circuit.</p>
+<p>Crucially, adversarial ablation enforces that nodes not included in the circuit actually do not matter for the model’s computation. Assume that on a given input, a neural network is composed of mostly <em>inactive subcircuits—</em>sets of weights, each localized to a single layer, with the following property:</p>
+<p><em>All inactive subcircuits, at once, can be independently scaled by an arbitrary constant in the range \([0, 1]\), such that no matter what linear combination of inactive subcircuits is chosen, the model’s output behavior does not change.</em></p>
+<p>This property has strong implications:</p>
+<ol type="1">
+<li>If a subcircuit can be arbitrarily rescaled (jointly with other subcircuits) without affecting the network’s behavior, it writes to a subspace that is not used by the network, and thus it is not important.</li>
+<li>Adversarial ablatability of unused subcircuits implies that the union of multiple circuits is a new circuit that necessarily performs well on each task. In other words, circuits aggregate cleanly into broader descriptions of network behavior (see <a href="https://arxiv.org/abs/2610.20748" target="_blank" rel="noopener">VPD</a>).</li>
+<li>If a later subcircuit suppresses an earlier subcircuit, this may be important for explaining how the network obtained its output. Under adversarial ablation, both subcircuits are classified as important (see <a href="https://arxiv.org/abs/2610.20748" target="_blank" rel="noopener">VPD</a>).</li>
+<li>Adversarial ablation may learn circuits that interact fairly linearly in parameter space, thereby providing a simple basis for understanding the network’s computation.</li>
+</ol>
+<p>In this work, we consider a subcircuit to be the in-weights of a given neuron, attention channel, or residual stream channel. Rescaling these subcircuits in weight-space is then equivalent to rescaling the model pre-activations at each node. Adversarial ablation was first introduced in <a href="https://arxiv.org/abs/2610.20748" target="_blank" rel="noopener">VPD</a>, which decomposes model parameters into sums of sparsely-activating matrices.</p>
+<p>On each of our faithfulness evaluations, adversarial ablation far outperforms other pruning algorithms, especially when trained with KL. In exchange, circuits found with adversarial ablation are much larger. On a standard weight-sparse transformer, adversarial ablation circuits are ~100x larger than mean ablation circuits and often require &gt;10% of the model’s nodes. (Note that selecting a random 10% of the model’s nodes, by contrast, does not perform well on our evaluations).</p>
+<p><strong>OOD Generalization.</strong> Adversarially ablatable circuits generalize far better than standard circuits out-of-distribution and are more consistent across seeds.</p>
+<p class="figure"><img src="../images/faithfulness/image6.png" alt="" loading="lazy"></p>
+<p><strong>Finding circuits for fake tasks.</strong> Adversarial pruning cannot find accurate circuits for any fake tasks, short of keeping every node in the model. This is true almost by construction, because the adversary can always restore all nodes, thereby recovering the original model’s behavior.</p>
+<p><strong>Circuit Necessity.</strong> Ablating adversarial circuits approximately fully degrades task performance. By contrast, the model performs noticeably above random chance with regular circuits ablated.</p>
+<p class="figure"><img src="../images/faithfulness/image5.png" alt="" loading="lazy"></p>
+<p>In Appendix B, we demonstrate that adversarial ablation also outperforms standard algorithms on additional faithfulness evaluations.</p>
+<h2 id="decomposed-circuit-pretraining">3. Decomposed Circuit Pretraining</h2>
+<p>Lastly, we introduce Decomposed Circuit Pretraining (DCP), which incorporates adversarial ablation into the training loop of a (weight-sparse) transformer. DCP allows us to find significantly smaller faithful circuits.</p>
+<h3 id="motivation">Motivation </h3>
+<p>The goal of weight sparse transformers is for individual nodes to resemble sparsely-activating, monosemantic features. On a given input, then, many nodes should not matter. DCP pretrains weight-sparse transformers alongside an auxiliary network that learns which nodes are important during training, and unimportant nodes are adversarially ablated.</p>
+<p>DCP can be motivated from a number of angles.</p>
+<ul>
+<li><strong>Finding faithful circuits in weight-sparse transformers.</strong> DCP directly optimizes the model to learn small, sparse, faithful circuits for each input.</li>
+<li><strong>VPD pretraining.</strong> DCP is akin to pretraining an adversarial parameter decomposition (<a href="https://arxiv.org/abs/2610.20748" target="_blank" rel="noopener">VPD</a>), but at the level of nodes rather than rank-one matrices. VPD imposes a strong prior on the target network’s structure, while DCP directly trains in this structure. From the perspective of VPD, weight sparsity is akin to enforcing sparse interactions between subcircuits, making subcircuits more interpretable (and multi-layer circuits much simpler).</li>
+<li><strong>Pretraining linear circuits.</strong> Another motivation is that DCP may optimize the model to have circuits that interact linearly in parameter space, matching some theoretical constructions of how neural networks could pack circuits into superposition (<a href="https://www.lesswrong.com/posts/FWkZYQceEzL84tNej/circuits-in-superposition-2-now-with-less-wrong-math" target="_blank" rel="noopener">Linsefors &amp; Bushnaq</a>; <a href="https://arxiv.org/abs/2409.15318" target="_blank" rel="noopener">Adler &amp; Shavit</a>).</li>
+</ul>
+<p>In Appendix A, we reproduce all faithfulness evaluations on a DCP model and show that adversarial circuits are still more faithful under this modified recipe.</p>
+<h3 id="method">Method</h3>
+<p class="figure"><img src="../images/faithfulness/image9.png" alt="" loading="lazy"></p>
+<p class="caption"><em>DCP trains the main network alongside a ‘causal importance’ network that learns a per-input scalar importance for each node during training. Unimportant nodes are ablated by an adversary to maximize loss. A minimality loss encourages nodes to ‘activate’ sparsely and specialize across examples. The model’s data loss also propagates through the causal importance network, establishing a tradeoff between sparsity and performance. The resulting model requires few nodes on any given input and is performant with any continuous [0,1] mask applied jointly to the set of unimportant nodes.</em></p>
+<p>In short, DCP training works as follows:</p>
+<ol type="1">
+<li>The main network is trained alongside a causal importance (CI) network. The causal importance network takes in the activations of the main network, extracted from a regular forward pass, and predicts an importance value between 0 and 1 for each node.</li>
+<li>DCP then runs a masked forward pass of the main network, with the preactivation \(x_i\) at each node adversarially rescaled to some value in the range \([c_i x_i,\, x_i]\), where \(c_i\) is the node’s importance. Each node’s preactivation is parameterized as \[ x_i \big(c_i + (1 - c_i)\, \text{adv}_i\big), \] where \(\text{adv}_i, c_i \in [0,1]\). Adversarial rescaling is performed by tuning the mask to maximize loss inside an inner optimization loop.</li>
+<li>DCP backpropagates the masked data loss through the main network and causal importance network.</li>
+<li>DCP also applies a minimality loss to the CI network, encouraging importances to be small and discouraging high-frequency nodes that don’t specialize across datapoints.</li>
+</ol>
+<p>See Appendix C for more details on DCP training. DCP is heavily inspired by adversarial parameter decomposition; the parameter decomposition literature may also be helpful.</p>
+<h3 id="results">Results</h3>
+<p>Compared to a normal weight-sparse transformer, adversarially ablatable circuits are 10-100x smaller in DCP models, and nodes are much more monosemantic. At our scale, DCP is around 2-10x less compute-efficient than standard weight-sparse training. Section 4 elaborates on these results and provides a more thorough comparison.</p>
+<h2 id="results-circuit-size-and-interpretability">4. Results: Circuit Size and Interpretability</h2>
+<h3 id="monosemanticity">Monosemanticity</h3>
+<p>We use EleutherAI’s <a href="https://github.com/EleutherAI/delphi" target="_blank" rel="noopener">Delphi</a> autointerp pipeline to evaluate monosemanticity. We report the per-input detection and fuzzing scores for each model.</p>
+<p class="figure"><img src="../images/faithfulness/image13.png" alt="" loading="lazy"></p>
+<p>DCP models are much more interpretable than regular weight-sparse transformers, which are in turn more interpretable than regular models.</p>
+<h3 id="circuit-sizes">Circuit Sizes</h3>
+<p class="figure"><img src="../images/faithfulness/image27.png" alt="" loading="lazy"></p>
+<p>In exchange for faithfulness, adversarial circuits are much larger, often by 1-4 orders of magnitude. DCP greatly reduces this gap: its adversarial circuits have only ~1,000–50,000 edges, against ~100,000–300,000 in standard weight-sparse transformers.</p>
+<p>Note that adversarial ablation finds smaller circuits for individual datapoints, typically keeping only ~40-400 nodes on short prompts in the DCP model.</p>
+<h3 id="comparison-to-dense-models">Comparison to Dense Models</h3>
+<p>Under adversarial ablation, are weight-sparse circuits still smaller than dense circuits? We train a CE-matched dense model, which has many fewer nodes overall, and compare circuit sizes.</p>
+<p class="figure"><img src="../images/faithfulness/image10.png" alt="" loading="lazy"></p>
+<p>For a regular, dense transformer, we need to keep almost the entire model to maintain task performance under adversarial ablation. By contrast, a weight-sparse transformer requires only ~10-20% of its nodes, and a DCP model requires only ~1-3%. In terms of absolute node count, weight-sparse transformer circuits are larger than those of CE-matched dense models, though DCP circuits are smaller.</p>
+<h3 id="scaling">Scaling</h3>
+<p class="figure"><img src="../images/faithfulness/image11.png" alt="" loading="lazy"></p>
+<p>At our scale, DCP models require only around ~1-2x as many Parameters × Tokens as standard weight-sparse transformers to attain similar CE loss. However, each step involves an additional adversarial inner loop, forward and backward pass of the causal importance network, and optional passes with other types of mask (Appendix C). With our exact setup, DCP training is closer to a ~2-10x multiplier on total effective compute.</p>
+<h3 id="circuit-case-studies">Circuit Case Studies</h3>
+<p><a href="../wstscope/" target="_blank" rel="noopener">This UI</a> (adapted by Claude from the <a href="https://github.com/goodfire-ai/param-decomp" target="_blank" rel="noopener">SPD app</a>) lets you select circuits for individual tasks or prompts, visualize active nodes and their attributions, and browse activating examples and interpretations. I recommend looking at some circuits, particularly small, single-prompt ones.</p>
+<h2 id="limitations">5. Limitations</h2>
+<ul>
+<li>While adversarial ablation finds faithful circuits, these circuits are often too large to easily understand. Some circuits are massive, using &gt;10,000 nodes.</li>
+<li>Adversarial ablation struggles to find circuits on normal models trained without weight sparsity or adversarial ablation. Circuits often require over half the model by default.</li>
+<li>It’s easier to show that a circuit isn’t faithful than that it <em>is</em>.</li>
+<li>DCP is less compute efficient than regular weight-sparse pretraining, in our case by a factor of ~2-10x.</li>
+<li>Full adversarial robustness is virtually impossible, so we’re forced to pick a somewhat arbitrary threshold.</li>
+<li>Under adversarial ablation, weight-sparse transformer circuits are not smaller than dense circuits in absolute node count, though individual nodes are more interpretable.</li>
+</ul>
+<h2 id="future-work">6. Future Work</h2>
+<p>This research was conducted a while ago, over the span of a month or two, with very limited compute. There are various experiments I didn't get to, many of which could be greatly accelerated by today’s AIs:</p>
+<ul>
+<li>Making DCP training more efficient</li>
+<li>Optimizing the adversarial ablation algorithm to find smaller circuits</li>
+<li>Analyzing case studies of adversarially robust circuits</li>
+<li>Establishing more robust scaling trends</li>
+</ul>
+<p>Importantly, adversarial ablation may provide a more robust way to verify mechanistic explanations. I’m excited about attempts to optimize circuit size under adversarial ablation, or other related metrics, with AI agents.</p>
+<p>There are also other interpretable pretraining methods, related to DCP, that may be promising:</p>
+<ul>
+<li>Pretraining models with MLPs and attention matrices swapped out for sparsely activating maps, similar to a <a href="https://arxiv.org/abs/2406.11944" target="_blank" rel="noopener">transcoder</a>. Note that top-k transcoders are adversarially ablatable by construction, because adversarially rescaling inactive features does not change which features the top-k selects.</li>
+<li>Pretraining adversarially ablatable models with subcircuits defined as rank-one matrices rather than nodes. Importantly, these models might have much better scaling laws. (It’s possible that training without superposition, as weight-sparse transformers attempt to do, requires a network with asymptotically \(O(d_{\text{model}}^2)\) hidden size). Such models might also use superposition more similarly to regular transformers.</li>
+</ul>
+<h2 id="appendix-a-faithfulness-evaluations-on-the-dcp-model">Appendix A: Faithfulness Evaluations on the DCP Model</h2>
+<p>We run the same faithfulness evaluations from the main text on the DCP model and show that adversarial ablation with KL remains the most faithful method.</p>
+<p class="figure"><img src="../images/faithfulness/image28.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image2.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image8.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image30.png" alt="" loading="lazy"></p>
+<h2 id="appendix-b-additional-faithfulness-evaluations">Appendix B: Additional Faithfulness Evaluations</h2>
+<h3 id="stability-across-seeds">Stability Across Seeds</h3>
+<p>A faithful circuit-finding algorithm should find the same circuit regardless of its random seed. In these evaluations, the seed determines both the mask initialization and what training data is selected.</p>
+<p class="figure"><img src="../images/faithfulness/image20.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image17.png" alt="" loading="lazy"></p>
+<p class="caption"><em>We measure the average pairwise circuit containment across seeds. Containment measures what fraction of the smaller circuit is contained in the larger circuit. We also measure the Jaccard similarity, i.e. the number of nodes in both circuits divided by the number of nodes in either circuit. Adversarial ablation is consistently more robust to seed choice than other algorithms.</em></p>
+<p>Different seeds lead to different circuits, with around 70-90% of the smaller circuit’s nodes being contained in the larger circuit (on average across pairs). Adversarial ablation with KL is again the most consistent algorithm.</p>
+<p>A priori, it is possible that these inconsistent nodes don’t matter for performance, and the core circuit is always found. However, when we take the intersection of circuits found with different seeds, accuracy decreases substantially.</p>
+<p class="figure"><img src="../images/faithfulness/image26.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Performance of ‘intersection’ circuits found by keeping only nodes present across many circuits with different random initializations. As we intersect more circuits, task accuracy degrades.</em></p>
+<h3 id="different-algorithms-find-different-circuits.">Different algorithms find different circuits.</h3>
+<p>If two algorithms consistently find different circuits, they cannot both be faithful. We thus measure the mean pairwise containment between circuits found with different algorithms (i.e., how much of the smaller circuit is contained in the bigger circuit).</p>
+<p class="figure"><img src="../images/faithfulness/image12.png" alt="" loading="lazy"></p>
+<p>Mean and zero ablation find fairly distinct circuits. Adversarial ablation typically finds larger circuits that contain most nodes from both the zero and mean ablation circuits.</p>
+<h2 id="appendix-c-dcp-training-details">Appendix C: DCP Training Details</h2>
+<p>To recap, for each step of DCP training:</p>
+<ol type="1">
+<li>We do a forward pass of the main model, caching its activations and activation top-k pattern (i.e., which nodes were zeroed by the top-k).</li>
+<li>We feed the cached activations (post top-k) into the causal importance (CI) network and run it to compute causal importances for each node.</li>
+<li>We then run a <em>masked</em> forward pass of the main model, applying the cached top-k pattern, and scaling each node by \(c_i + (1 - c_i)\, \text{adv}_i\), where \(c_i\) is its causal importance and \(\text{adv}_i\) its adversarial scale. The scale \(\text{adv}\) is initialized to its value from the previous step of training and noised slightly.</li>
+<li>We then run an inner optimization loop, doing sign gradient ascent on \(\text{adv}\) to maximize loss. In practice we do just one step of optimization with step size 0.4.</li>
+<li>After running the network with these final values of \(\text{adv}\), we backpropagate the cross-entropy data loss through the network, treating \(\text{adv}\) as constant. We additionally backpropagate the data loss through the causal importance network.</li>
+<li>We backpropagate the minimality loss through the causal importance network, encouraging causal importances to be small and sparse.</li>
+<li>We normalize the two networks' gradients separately, take an AdamW step, and project the main network's weights back to the target weight sparsity.</li>
+</ol>
+<p><strong>Architecture.</strong> The DCP model is a 2-layer transformer with \(d_{\text{model}} = 3072\) and MLP hidden size 12288, trained for 1B tokens on SimpleStories.</p>
+<p><strong>Weight and activation sparsity.</strong> We anneal the fraction of nonzero weights linearly, from dense to 1% between 50% and 75% of training. We keep at least 4 weights per neuron. Since zeroing pre-activations necessarily ensures that the corresponding in-weights are adversarially ablatable, we also apply a per-token top-k to the pre-activations at every masked site (q, k, v, attn_out, MLP pre-activations and mlp_out). We use an absolute value top-k for all sites besides mlp_pre, where we use a regular top-k. We keep 20% of nodes at each position. We use the same activation top-k settings for weight-sparse transformers, except applied to the post-nonlinearity activations. The top-k pattern from the clean forward pass is frozen and applied to each masked forward pass. Note that this slightly weakens the claims we are able to make about adversarial ablatability, since the adversary should theoretically be able to change which nodes are selected by the topk. DCP still works without top-k, but top-k helps a bit with training efficiency.</p>
+<p><strong>Causal importance network.</strong> The CI network reads the main network's post-top-k activations at each masked site, taken from a clean forward pass. It outputs one importance value per node per token, fixed over the batch dimension. The CI network itself is a small residual network that processes the main model's layers in reverse order:</p>
+<ol type="1">
+<li>For each layer, starting from the last, it concatenates that layer's activations, projects them into a 1024-dimensional residual stream, and adds them.</li>
+<li>An RMSNorm and a reader MLP (two hidden layers of width 1024) then output importances for every node in that layer.</li>
+<li>An MLP updates the residual stream before the next (earlier) layer.</li>
+</ol>
+<p>Processing in reverse lets later layers' importances inform earlier ones. The CI network is initialized such that every node starts with causal importance 1, and importance values are clamped to the range \([0, 1]\) (a hard sigmoid). Following <a href="https://arxiv.org/abs/2506.20790" target="_blank" rel="noopener">SPD</a>, we apply a lower-leaky hard sigmoid to importance values when backpropagating the data loss, and an upper-leaky hard sigmoid when backpropagating the minimality loss. This is helpful to encourage the data loss to revive unimportant nodes and encourage the minimality loss to lower importances above 1.</p>
+<p><strong>Masked forward passes and additional data loss terms.</strong> Each node's activation is scaled by \(m = c + (1 - c)\,\text{adv}\), where \(c\) is its causal importance and \(\text{adv} \in [0, 1]\) is set to either \(0\), \(1\), \(\text{adv} \sim \text{Uniform}(0, 1)\), or an adversarially-chosen value. On each step, the cross-entropy data loss is a weighted sum over four masked forward passes:</p>
+<ul>
+<li><strong>Adversarial (weight 0.5):</strong> \(\text{adv}\) is chosen by the adversary to maximize the loss.</li>
+<li><strong>Stochastic (weight 0.16):</strong> \(\text{adv} \sim \text{Uniform}(0, 1)\), drawn iid for every node and token.</li>
+<li><strong>CI only (weight 0.17):</strong> \(\text{adv} = 0\), so every unimportant node is scaled down to its importance.</li>
+<li><strong>Unmasked (weight 0.17):</strong> \(m = 1\), the ordinary model.</li>
+</ul>
+<p>We include non-adversarial losses to make training more efficient, though we do not find this to be particularly important.</p>
+<p>The data loss propagates through both the main network and the CI network. In the CI network, the data loss trades off against a minimality loss that encourages importance values to be small and sparse.</p>
+<p><strong>Minimality loss.</strong> Following <a href="https://arxiv.org/abs/2610.20748" target="_blank" rel="noopener">VPD</a>, let \(c_{n,t}\) be node \(n\)’s (upper-leaky) importance at token \(t\), and \(N\) the number of tokens in the batch. The minimality loss sums over every node in every layer:</p>
+<p>\[ \mathcal{L}_{\text{min}} = \sum_n \Big[ \mu_n + \beta\, \mu_n \log_2\!\big(1 + N \mu_n\big) \Big], \qquad \mu_n = \frac{1}{N} \sum_t \big(c_{n,t} + \varepsilon\big)^p \]</p>
+<p>The first term is an \(L_p\) penalty that pushes importances toward zero. The second term differentially penalizes nodes that are important on a large fraction of tokens, thus encouraging nodes to specialize across examples. We use \(\beta = 325\) and \(\varepsilon = 10^{-12}\).</p>
+<p>We also find that training can be made more efficient by encouraging unimportant nodes to have lower activation magnitudes (i.e., penalizing \((1 - c_i)\,|h_i|\), where \(h_i\) is node \(i\)’s activation). Intuitively, setting an inactive node to 0 is an easy way to ensure adversarial ablatability.</p>
+<p><strong>Adversary.</strong> The adversary’s scale \(\text{adv}\) has shape \([1, T, C]\). It is shared across the batch dimension, so it cannot exploit superposition noise on individual datapoints.</p>
+<p>Each step, it takes one sign-gradient ascent step of size 0.4 on the cross-entropy and then projects back into \([0, 1]\). Rather than reinitializing each step, the adversary is warm-started from the previous training step's solution and noised slightly.</p>
+<p><strong>Schedules.</strong> Various hyperparameters are annealed throughout training for optimization efficiency.</p>
+<table>
+<tbody>
+<tr>
+<td><strong>Quantity</strong></td>
+<td><strong>Schedule</strong></td>
+</tr>
+<tr>
+<td>Learning rate</td>
+<td>Sharkfin (<a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">Gao et al.</a>): 1% warmup, peak 1e-3, linear decay to 0 over the last 20%</td>
+</tr>
+<tr>
+<td>Activation top-k</td>
+<td>Keeps 100% → 20% of nodes, linear decay from 1% to 33% of training</td>
+</tr>
+<tr>
+<td>Weight sparsity</td>
+<td>Dense → 1% of weights nonzero, linear decay from 50% to 75% of training</td>
+</tr>
+<tr>
+<td>Minimality coefficient</td>
+<td>0 → 6e-8, exponential ramp \(\frac{e^{3u} - 1}{e^3 - 1}\) from 25% to 50% of training</td>
+</tr>
+<tr>
+<td>p in the L<sub>p</sub> norm</td>
+<td>2 → 0.4, linear, from 2% to 95% of training</td>
+</tr>
+<tr>
+<td>CI warmup</td>
+<td>No gradient flows into the CI network for the first 2% of training</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Optimization.</strong> We use AdamW (\(\beta = (0.9, 0.95)\), weight decay \(10^{-3}\), \(\varepsilon = 0.1\)) in bf16. The main network and the CI network are optimized together at the same learning rate, but their gradients are normalized to unit RMS separately. We use the sharkfin learning rate schedule from <a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">Gao et al.</a> to account for increasing weight sparsity throughout training. Training uses a per-device batch of 32 sequences of 512 tokens on 4 H100s, about 65k tokens per step and about 15k steps, and takes around 4 hours.</p>
+<p><strong>Metrics.</strong></p>
+<p class="figure"><img src="../images/faithfulness/image23.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Data losses spike as the minimality and weight sparsity ramp up, before decreasing again in the latter part of training. By the end of training, the model is reasonably adversarially robust, losing &lt;0.5 nats to a held-out strong adversary (forty steps of gradient ascent at step size 0.025).</em></p>
+<p class="figure"><img src="../images/faithfulness/image3.png" alt="" loading="lazy"></p>
+<p class="caption"><em>By the end of training, the distribution of CI values on a given token is highly bimodal, with only around 500 nodes above zero importance.</em></p>
+<p class="figure"><img src="../images/faithfulness/image32.png" alt="" loading="lazy"></p>
+<p class="caption"><em>Left: Jaccard similarity of the set of important nodes between random pairs of tokens. On the median pair, only 14% of nodes are shared. Right: the total causal importance per token, summed over all nodes. The median is 453, compared to the maximum of &gt;55,000 possible.</em></p>
+<h2 id="appendix-d-evaluating-additional-pruning-algorithms">Appendix D: Evaluating Additional Pruning Algorithms</h2>
+<p>We additionally evaluate the following algorithms:</p>
+<ul>
+<li><strong>Frozen RMSnorm:</strong> the standard mean ablation pruning algorithm, but with the circuit’s RMSNorm scale fixed to match its value in the original model’s forward pass.</li>
+<li><strong>ACDC.</strong> Node-level ACDC (<a href="https://arxiv.org/abs/2304.14997" target="_blank" rel="noopener">Conmy et al.</a>): we visit nodes in reverse topological order and remove a node whenever ablating it raises KL to the full model by less than \(\tau\); we sweep \(\tau\) from \(10^{-1}\) to \(10^{-6}\).</li>
+<li><strong>Attribution patching.</strong> Each node is scored by the first-order estimate of the effect of ablating it. Candidate circuits are the top-k nodes; we pick the smallest circuit that passes the selection bar.</li>
+<li><strong>Integrated gradients.</strong> The same algorithm as attribution patching, but using <a href="https://arxiv.org/abs/1703.01365" target="_blank" rel="noopener">integrated gradients</a> rather than linear attributions. The gradient is averaged over 10 interpolation points between mask=0 and mask=1, with all mask values moving together.</li>
+</ul>
+<p>We show all graphs from the main post with the full set of extended methods. ACDC and Frozen RMSnorm behave similarly to the other non-adversarial pruning algorithms. AtP and IG find larger circuits that seem much more faithful. Adversarial KL circuits score slightly higher than attribution-based ones on net, particularly on the necessity evaluation, but attribution-based circuits may be sufficient for practical purposes. It’s worth noting that stopping mean and zero pruning early to match the size of adversarial circuits is not sufficient to score well on these evaluations.</p>
+<p class="figure"><img src="../images/faithfulness/image22.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image7.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image19.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image25.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image1.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image31.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image16.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image15.png" alt="" loading="lazy"></p>
+<p class="figure"><img src="../images/faithfulness/image29.png" alt="" loading="lazy"></p>
+<h2 id="appendix-e-additional-details-on-pruning-algorithms">Appendix E: Additional Details on Pruning Algorithms</h2>
+<p><strong>Masks.</strong> All methods mask the same six node sites: attention q, k and v channels, attn_out residual channels, MLP neurons and mlp_out residual channels. Mean ablation uses post-top-k mean activations over SimpleStories text.</p>
+<p><strong>Loss.</strong> KL methods minimize the KL divergence between the full model and circuit outputs at the answer position, while CE methods minimize cross-entropy on the correct token.</p>
+<p><strong>Freezing Activation Top-k Patterns.</strong> For all pruning methods, when running the circuit, we freeze the top-k activation pattern from the clean forward pass and apply it to the circuit’s nodes. We do not include the top-k pattern at all when <em>evaluating</em> the circuits post-hoc, as this could allow circuits to smuggle in datapoint-dependent information from the original model.</p>
+<p>Note that under adversarial ablation, this slightly weakens the claims we are able to make about robustness. In Section 2, we postulate that it should be possible to arbitrarily rescale inactive weights without changing the network’s behavior. However, arbitrarily rescaling inactive weights could theoretically change which nodes are selected by the top-k. This detail may not affect faithfulness in practice, and since discrete top-k behavior is hard to optimize over, we choose to freeze top-k patterns instead. Importantly, our final adversarial ablation circuits perform well on faithfulness evaluations despite this choice.</p>
+<p><strong>Standard pruning.</strong> We follow <a href="https://arxiv.org/abs/2511.13653" target="_blank" rel="noopener">Gao et al.</a>, using a binary mask with a Heaviside forward pass and a sigmoid surrogate gradient (temperature 1). Mask logits are initialized from a Gaussian with mean 0.1 and standard deviation 0.01. We optimize with AdamW (\(\beta = (0.9, 0.95)\), weight decay \(10^{-3}\), gradient clipping 1.0) for up to 9,000 steps, at 64 task examples per batch. We sweep the sparsity coefficient from \(10^{-6}\) to \(10^{-1}\) and the learning rate from \(3 \times 10^{-3}\) to \(3 \times 10^{-4}\).</p>
+<p><strong>Adversarial pruning (CE and KL).</strong> Masks are continuous and start at 1. For each outer step of circuit optimization, an additional inner optimization loop maximizes CE loss or KL. We use whichever of CE and KL matches the downstream circuit loss. We scale each node by \(m + (1 - m)\,\text{adv}\), where \(m\) is the mask, and \(\text{adv}\) is optimized adversarially with 5 steps of sign gradient ascent. For the inner loop, we use a step size of 0.2 and project into the range \([0, 1]\) after each step. To weaken the adversary and prevent it from overfitting to superposition noise, we fix \(\text{adv}\) over the batch and token dimensions and optimize jointly over all batch examples. The mask values \(m\) are then updated to minimize a weighted combination of sparsity and task loss under adversarial ablation. For the sparsity term, we choose the \(L_p\) norm with \(p = 0.3\). We train for up to 20,000 steps with learning rates of \(2.5 \times 10^{-2}\) to \(10^{-1}\), drawing a fresh 512-example batch each step. After training, we binarize the mask at the minimum threshold required to pass the selection bar. When evaluating the circuit post-hoc, we do not adversarially ablate unused nodes.</p>
+<p>Our bounded train-time adversarial robustness generalizes to much stronger robustness than we explicitly optimized for. Still, sufficient pressure is enough to noticeably degrade circuits, particularly in the DCP model.</p>
+<p class="figure"><img src="../images/faithfulness/image33.png" alt="" loading="lazy"></p>
+<p><strong>Selection.</strong> For each method × model × task × seed, we take the smallest circuit that reaches 95% task accuracy on a 512-example set of held-out data. For KL loss, we require 95% agreement with the original model rather than 95% accuracy. Adversarial circuits must clear this bar under adversarial rescaling. To select for robust circuits, we reinitialize and adversarially optimize 8 different adversarial masks, and we consider only circuits that clear the selection bar on average across these reinitializations. Each method is run with at least 10 seeds.</p>
+<p><strong>Fake tasks.</strong> Fake-task circuits use the same pruning settings, with a fixed bar of 90% accuracy on the fake labels.</p>
+
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 Asher &middot; <a href="https://asher.earth">asher.earth</a></p>
+  </footer>
+
+  <script src="../js/toc.js?v=2" defer></script>
+</body>
+</html>

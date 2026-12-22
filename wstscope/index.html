@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+    <head><meta name="robots" content="noindex">
+        <meta charset="UTF-8" />
+        <link rel="icon" type="image/png" href="./favicon.png" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>WST Scope</title>
+        <script>
+            // Apply the saved theme before first paint so the page does not flash.
+            // Mirrors lib/theme.svelte.ts (storage key + system fallback).
+            (function () {
+                try {
+                    var pref = localStorage.getItem("wst-theme");
+                    var dark =
+                        pref === "dark" ||
+                        ((pref === null || pref === "system") &&
+                            window.matchMedia("(prefers-color-scheme: dark)").matches);
+                    document.documentElement.dataset.theme = dark ? "dark" : "light";
+                } catch (e) {
+                    /* storage unavailable: CSS prefers-color-scheme fallback applies */
+                }
+            })();
+        </script>
+      <script type="module" crossorigin src="./assets/index-BTlZ8w3F.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-mPmNDpEF.css">
+    </head>
+    <body>
+        <div id="app"></div>
+    </body>
+</html>
